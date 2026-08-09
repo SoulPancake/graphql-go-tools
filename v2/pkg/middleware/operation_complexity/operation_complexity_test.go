@@ -465,6 +465,149 @@ func TestCalculateOperationComplexity(t *testing.T) {
 			},
 		)
 	})
+	t.Run("query with a field before an inline fragment with deeper nesting", func(t *testing.T) {
+		run(t, productDefinition, `
+				query ProductDetails {
+				  product {
+					__typename
+					id
+					externalId
+					features {
+					  __typename
+					  feature {
+						__typename
+						id
+					  }
+					  ... on LookupProductCharacteristicValue {
+						__typename
+						value {
+						  __typename
+						  ... on CustomFeatureRecord {
+							__typename
+							customFeature {
+							  __typename
+							  key
+							}
+							id
+							name
+						  }
+						}
+					  }
+					}
+				  }
+				}`,
+			OperationStats{
+				NodeCount:  5,
+				Complexity: 5,
+				Depth:      5,
+			},
+			[]RootFieldStats{
+				{
+					TypeName:  "Query",
+					FieldName: "product",
+					Stats: OperationStats{
+						NodeCount:  5,
+						Complexity: 5,
+						Depth:      4,
+					},
+				},
+			},
+		)
+	})
+	t.Run("query with an inline fragment with deeper nesting", func(t *testing.T) {
+		run(t, productDefinition, `
+				query ProductDetails {
+				  product {
+					__typename
+					id
+					externalId
+					features {
+					  __typename
+					  ... on LookupProductCharacteristicValue {
+						__typename
+						value {
+						  __typename
+						  ... on CustomFeatureRecord {
+							__typename
+							customFeature {
+							  __typename
+							  key
+							}
+							id
+							name
+						  }
+						}
+					  }
+					}
+				  }
+				}`,
+			OperationStats{
+				NodeCount:  4,
+				Complexity: 4,
+				Depth:      5,
+			},
+			[]RootFieldStats{
+				{
+					TypeName:  "Query",
+					FieldName: "product",
+					Stats: OperationStats{
+						NodeCount:  4,
+						Complexity: 4,
+						Depth:      4,
+					},
+				},
+			},
+		)
+	})
+	t.Run("query with a field after an inline fragment with deeper nesting", func(t *testing.T) {
+		run(t, productDefinition, `
+				query ProductDetails {
+				  product {
+					__typename
+					id
+					externalId
+					features {
+					  __typename
+					  ... on LookupProductCharacteristicValue {
+						__typename
+						value {
+						  __typename
+						  ... on CustomFeatureRecord {
+							__typename
+							customFeature {
+							  __typename
+							  key
+							}
+							id
+							name
+						  }
+						}
+					  }
+					  feature {
+						__typename
+						id
+					  }
+					}
+				  }
+				}`,
+			OperationStats{
+				NodeCount:  5,
+				Complexity: 5,
+				Depth:      5,
+			},
+			[]RootFieldStats{
+				{
+					TypeName:  "Query",
+					FieldName: "product",
+					Stats: OperationStats{
+						NodeCount:  5,
+						Complexity: 5,
+						Depth:      4,
+					},
+				},
+			},
+		)
+	})
 	t.Run("introspection query", func(t *testing.T) {
 		run(t, testDefinition, introspectionQuery,
 			OperationStats{
@@ -940,3 +1083,49 @@ fragment TypeRef on __Type {
     }
   }
 }`
+
+const productDefinition = `
+
+schema {
+	query: Query
+}
+
+type Query {
+    product: Product
+}
+
+type Product {
+    id: ID!
+    externalId: ID
+    features: [ProductCharacteristic]
+}
+
+interface ProductCharacteristic {
+    feature: Feature
+}
+
+type Feature {
+    id: ID!
+}
+
+type LookupProductCharacteristicValue implements ProductCharacteristic {
+    feature: Feature
+    value: FeatureValue
+}
+
+union FeatureValue = CustomFeatureRecord
+
+type CustomFeatureRecord {
+    id: ID!
+    name: String
+    customFeature: CustomFeature
+}
+
+type CustomFeature {
+    key: String
+}
+
+scalar ID
+scalar String
+scalar Boolean
+`

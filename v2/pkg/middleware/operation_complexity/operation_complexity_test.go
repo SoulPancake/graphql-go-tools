@@ -640,6 +640,47 @@ func TestCalculateOperationComplexity(t *testing.T) {
 	})
 }
 
+func TestOperationComplexityEstimatorReuseAfterAbortedWalk(t *testing.T) {
+	def := unsafeparser.ParseGraphqlDocumentString(testDefinition)
+	estimator := NewOperationComplexityEstimator(false)
+
+	invalidOp := unsafeparser.ParseGraphqlDocumentString(`
+			{
+				users(first: 1) {
+					transactions(first: 1) {
+						sender {
+							address {
+								... on UnknownType {
+									city
+								}
+							}
+						}
+					}
+				}
+			}`)
+	invalidReport := operationreport.Report{}
+	estimator.Do(&invalidOp, &def, &invalidReport)
+	require.True(t, invalidReport.HasErrors())
+
+	op := unsafeparser.ParseGraphqlDocumentString(`
+			{
+				users(first: 1) {
+					id
+					address {
+						city
+					}
+				}
+			}`)
+	report := operationreport.Report{}
+	astnormalization.NormalizeOperation(&op, &def, &report)
+	global, rootFields := estimator.Do(&op, &def, &report)
+	require.False(t, report.HasErrors())
+
+	assert.Equal(t, 3, global.Depth, "unexpected global depth")
+	require.Len(t, rootFields, 1)
+	assert.Equal(t, 2, rootFields[0].Stats.Depth, "unexpected root field depth")
+}
+
 func runConfig(t *testing.T, definition, operation string, expectedGlobalComplexityResult OperationStats, expectedFieldsComplexityResult []RootFieldStats, skipIntrospection bool) {
 	def := unsafeparser.ParseGraphqlDocumentString(definition)
 	op := unsafeparser.ParseGraphqlDocumentString(operation)
